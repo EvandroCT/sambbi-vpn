@@ -3,7 +3,7 @@
 #
 #   vpn-teste [MiB]   (padrão: 100)
 #
-# Precisa do daemon no ar (sambbi-vpn iniciar) e do remote nas do rclone. O
+# Precisa do daemon no ar (sambbi iniciar) e do remote nas do rclone. O
 # arquivo de teste é aleatório, vai para NAS_DIR e é apagado no fim. Sem
 # NAS_DIR, vai para teste-vpn/ dentro da pasta com o nome do usuário do remote,
 # se houver, ou da pasta home. O NAS é achado pelo endereço na VPN, o mesmo do

@@ -31,7 +31,7 @@
           };
 
           vpn = pkgs.writeShellApplication {
-            name = "sambbi-vpn";
+            name = "sambbi";
             runtimeInputs = with pkgs; [
               tailscale
               coreutils
@@ -43,7 +43,7 @@
               DAEMON=${vpnd}/bin/sambbi-vpnd
             ''
             + comum
-            + builtins.readFile ./pacote/sambbi-vpn.sh;
+            + builtins.readFile ./pacote/sambbi.sh;
           };
 
           teste = pkgs.writeShellApplication {
@@ -73,7 +73,9 @@
               teste
               pkgs.rclone
             ];
-            meta.mainProgram = "sambbi-vpn";
+            # O nome anterior do comando, que as instalações antigas ainda chamam
+            postBuild = "ln -s sambbi $out/bin/sambbi-vpn";
+            meta.mainProgram = "sambbi";
           };
         }
       );
@@ -111,6 +113,18 @@
             assert cfg.networking.firewall.interfaces.sambbi0.allowedTCPPorts == [ 22 ];
             assert builtins.elem "/nix/var/nix/profiles/sambbi-vpn" cfg.environment.profiles;
             cfg.systemd.units."sambbi-vpn.service".unit;
+
+          # O comando atende pelos dois nomes, e a ajuda sai também com "help"
+          comando =
+            let
+              p = self.packages.${system}.default;
+            in
+            nixpkgs.legacyPackages.${system}.runCommand "comando-sambbi" { } ''
+              ${p}/bin/sambbi help | grep -q '^uso: sambbi COMANDO'
+              ${p}/bin/sambbi-vpn --help | grep -q '^uso: sambbi COMANDO'
+              ${p}/bin/sambbi | grep -q '^  status '
+              touch $out
+            '';
         }
       );
 

@@ -6,7 +6,7 @@ Cliente da VPN sambbi (Headscale + Tailscale) para Linux, com ou sem root: insta
 bash <(curl -fsSL https://github.com/EvandroCT/sambbi-vpn/raw/main/instalar-vpn.sh)
 ```
 
-Pode rodar de novo: o que já está feito fica como está, e o pacote é atualizado para a versão atual do flake. Um daemon que já estava no ar segue na versão anterior até `sambbi-vpn reiniciar` ou até o próximo reinício. O instalador não o troca sozinho, porque a troca derruba a VPN por alguns segundos, e com ela uma sessão SSH que passe por ela.
+Pode rodar de novo: o que já está feito fica como está, e o pacote é atualizado para a versão atual do flake. Um daemon que já estava no ar segue na versão anterior até `sambbi reiniciar` ou até o próximo reinício. O instalador não o troca sozinho, porque a troca derruba a VPN por alguns segundos, e com ela uma sessão SSH que passe por ela.
 
 | Opção | Para quê |
 |---|---|
@@ -21,7 +21,7 @@ Com sudo, o script vem pela entrada padrão: `curl -fsSL URL | sudo bash -s -- [
 1. Instala o Nix pelo [nixinstall](https://github.com/EvandroCT/nixinstall): no `/nix` por padrão, ou pelo proot com `--proot`.
 2. Instala o pacote deste flake num perfil próprio do Nix: `/nix/var/nix/profiles/sambbi-vpn` com root, `~/.local/state/nix/profiles/sambbi-vpn` sem root. Os comandos entram no `PATH` por links em `/usr/local/bin` (root) ou por um bloco no fim do `~/.profile`.
 
-   Sem root, se o `~/.ssh/config` tiver a linha `ProxyCommand tailscale --socket=…/tailscale-user/tailscaled.sock nc %h %p`, de uma instalação manual anterior, o instalador a troca por `ProxyCommand CAMINHO/sambbi-vpn nc %h %p`. Com o caminho completo do comando, o SSH alcança a VPN também fora dos terminais. O arquivo anterior fica em `~/.ssh/config.antes-sambbi-vpn`. Com root, o `~/.ssh/config` fica como está, porque com sudo o `HOME` pode ser o de outro usuário.
+   Sem root, se o `~/.ssh/config` tiver a linha `ProxyCommand tailscale --socket=…/tailscale-user/tailscaled.sock nc %h %p`, de uma instalação manual anterior, o instalador a troca por `ProxyCommand CAMINHO/sambbi nc %h %p`. Com o caminho completo do comando, o SSH alcança a VPN também fora dos terminais. O arquivo anterior fica em `~/.ssh/config.antes-sambbi-vpn`. Com root, o `~/.ssh/config` fica como está, porque com sudo o `HOME` pode ser o de outro usuário.
 3. Sobe o daemon da VPN (o `tailscaled`), como serviço sempre que dá:
 
    | Máquina | Daemon | Rede |
@@ -29,10 +29,10 @@ Com sudo, o script vem pela entrada padrão: `curl -fsSL URL | sudo bash -s -- [
    | Root com systemd | Serviço do sistema (`sambbi-vpn.service`), que sobe no boot | Do kernel, na interface `sambbi0` |
    | Root no NixOS | Serviço do sistema, se o [módulo](#nixos) estiver no `configuration.nix`. Sem ele, supervisor, e o instalador mostra o trecho a acrescentar | Do kernel, na interface `sambbi0` |
    | Sem root, com o systemd do usuário | Serviço do usuário. Com o linger, sobe no boot; sem ele, no login | No espaço do usuário |
-   | Sem systemd (contêiner) | Supervisor, até o próximo reinício. Depois dele: `sambbi-vpn iniciar` | No espaço do usuário; root com `/dev/net/tun` e `CAP_NET_ADMIN` usa a do kernel |
+   | Sem systemd (contêiner) | Supervisor, até o próximo reinício. Depois dele: `sambbi iniciar` | No espaço do usuário; root com `/dev/net/tun` e `CAP_NET_ADMIN` usa a do kernel |
    | Nix pelo proot, sem systemd (pod) | Supervisor, que sobe ao abrir um terminal ([detalhes](#com-o-nix-pelo-proot)) | No espaço do usuário |
 
-   O serviço e o supervisor rodam o mesmo comando, `sambbi-vpnd`. Sem systemd, o supervisor faz o papel do serviço: roda o daemon e o sobe de novo se ele cair. Depois de `sambbi-vpn parar`, o daemon fica parado até `sambbi-vpn iniciar` ou até o próximo reinício. O log do daemon fica em `tailscaled.log`, na pasta de estado; o da sessão anterior, ou o que passar de 10 MiB, vai para `tailscaled.log.1`.
+   O serviço e o supervisor rodam o mesmo comando, `sambbi-vpnd`. Sem systemd, o supervisor faz o papel do serviço: roda o daemon e o sobe de novo se ele cair. Depois de `sambbi parar`, o daemon fica parado até `sambbi iniciar` ou até o próximo reinício. O log do daemon fica em `tailscaled.log`, na pasta de estado; o da sessão anterior, ou o que passar de 10 MiB, vai para `tailscaled.log.1`.
 
    Na rede do espaço do usuário, os programas alcançam a VPN pelo proxy SOCKS5 e HTTP em `127.0.0.1:1055`. O proxy fica no ar em todos os modos.
 4. Cadastra a máquina, se ela ainda não estiver na VPN:
@@ -45,13 +45,21 @@ Com sudo, o script vem pela entrada padrão: `curl -fsSL URL | sudo bash -s -- [
 
 ## Comandos
 
+O comando da VPN é o `sambbi`. Até 2026-12, ele se chamava `sambbi-vpn`, e esse nome continua valendo, porque as instalações anteriores o chamam: o bloco do `~/.profile`, o `ProxyCommand` do SSH e os supervisores no ar. O serviço do systemd, o perfil, o daemon e as pastas de estado continuam com o nome `sambbi-vpn`.
+
 | Comando | O que faz |
 |---|---|
-| `sambbi-vpn iniciar` | Sobe o daemon: pelo serviço do systemd, se houver; senão, pelo supervisor |
-| `sambbi-vpn parar` | Para o daemon. Sem systemd, ele fica parado até o próximo `iniciar` ou até um reinício |
-| `sambbi-vpn reiniciar` | Troca o daemon no ar pelo da versão instalada agora. Quem o sobe de novo é o systemd ou o supervisor: se o comando cair no meio, como numa sessão SSH pela própria VPN, a VPN volta assim mesmo. Prefira-o a `parar` seguido de `iniciar` |
-| `sambbi-vpn entrar [--nome NOME] [--chave ARQUIVO]` | Cadastra a máquina |
-| `sambbi-vpn status`, `ip`, `ping 100.64.0.1`, `netcheck`, `nc HOST PORTA`... | Comandos do tailscale, com o socket certo |
+| `sambbi`, `sambbi help` | Mostra a ajuda |
+| `sambbi iniciar` | Sobe o daemon: pelo serviço do systemd, se houver; senão, pelo supervisor |
+| `sambbi parar` | Para o daemon. Sem systemd, ele fica parado até o próximo `iniciar` ou até um reinício |
+| `sambbi reiniciar` | Troca o daemon no ar pelo da versão instalada agora. Quem o sobe de novo é o systemd ou o supervisor: se o comando cair no meio, como numa sessão SSH pela própria VPN, a VPN volta assim mesmo. Prefira-o a `parar` seguido de `iniciar` |
+| `sambbi entrar [--nome NOME] [--chave ARQUIVO]` | Cadastra a máquina |
+| `sambbi status` | Os nós da VPN. Na última coluna: `-` (sem tráfego agora), `active; direct …` (direto), `active; relay …` (pela VM) ou `offline`. Avisos de problema aparecem no fim |
+| `sambbi ip -4` | O endereço desta máquina na VPN |
+| `sambbi ping NÓ` | Testa um nó, pelo nome ou pelo IP, e mostra se o caminho é direto ou pela VM. O NAS: `sambbi ping 100.64.0.1` |
+| `sambbi netcheck` | A rede local: UDP, IPv4 público e latência até o retransmissor |
+| `sambbi nc HOST PORTA` | Conexão TCP pela VPN, para o `ProxyCommand` do SSH |
+| `sambbi OUTRO ...` | Os outros comandos do tailscale, com o socket certo. A ajuda de cada um: `sambbi COMANDO --help` |
 | `vpn-teste [MiB]` | Caminho (direto ou retransmissor), latência e velocidade do FTP até o NAS, nos dois sentidos. O arquivo vai para `teste-vpn/`, dentro da pasta com o nome do usuário ou da `home` (ou para `NAS_DIR`), e é apagado no fim. O NAS é achado pelo endereço na VPN, `100.64.0.1` (ou `NAS_IP`), e não pelo nome, que pode mudar |
 | `rclone lsd nas:` | O NAS pelo rclone |
 
@@ -74,16 +82,16 @@ Fora de um flake, prefira fixar o commit, como em `github:EvandroCT/sambbi-vpn/H
 O módulo declara a mesma unidade que o instalador cria nas outras distribuições, com a rede do kernel. Ele também põe o perfil `/nix/var/nix/profiles/sambbi-vpn` no `PATH` de todos e deixa a `sambbi0` fora do NetworkManager. O pacote continua no perfil do instalador, que o atualiza. Por isso, rode o instalador com root antes ou depois do `nixos-rebuild switch`: sem o perfil, o serviço não sobe, mas também não falha.
 
 Com o serviço declarado:
-- `sudo sambbi-vpn iniciar|parar|reiniciar` usa o systemctl, e `systemctl status sambbi-vpn` também funciona;
-- sem sudo, use o `sambbi-vpn` só para consultas. Ele cai no socket do sistema, mas um `iniciar` sem sudo subiria um segundo daemon, sem root;
-- o cadastro com sudo (pelo instalador ou por `sudo sambbi-vpn entrar`) dá ao usuário o papel de operador (`--operator`), e o `tailscale` funciona sem sudo para ele.
+- `sudo sambbi iniciar|parar|reiniciar` usa o systemctl, e `systemctl status sambbi-vpn` também funciona;
+- sem sudo, use o `sambbi` só para consultas. Ele cai no socket do sistema, mas um `iniciar` sem sudo subiria um segundo daemon, sem root;
+- o cadastro com sudo (pelo instalador ou por `sudo sambbi entrar`) dá ao usuário o papel de operador (`--operator`), e o `tailscale` funciona sem sudo para ele.
 
 Para passar um cliente sem root para o serviço, com o mesmo nó:
 1. instale o perfil do sistema, com `sudo nix build --profile /nix/var/nix/profiles/sambbi-vpn github:EvandroCT/sambbi-vpn`;
 2. ponha o módulo no `configuration.nix`;
 3. pare o cliente sem root, com `systemctl --user disable --now sambbi-vpn`;
 4. copie `~/.local/state/tailscale-user/tailscaled.state` para `/var/lib/sambbi-vpn/`, com a pasta em 0700, o arquivo em 0600 e ambos de root;
-5. rode `sudo nixos-rebuild switch` e `sudo sambbi-vpn set --operator=$USER`;
+5. rode `sudo nixos-rebuild switch` e `sudo sambbi set --operator=$USER`;
 6. desinstale o resto do cliente sem root ([Desinstalar](#desinstalar), passos 1 e 2).
 
 ## Com o Nix pelo proot
@@ -91,13 +99,13 @@ Para passar um cliente sem root para o serviço, com o mesmo nó:
 Os terminais abrem dentro do proot. Um processo aberto ali dentro morre quando o terminal é encerrado, e um `nixp COMANDO` só volta quando terminam todos os processos que o comando abriu. Por isso o supervisor da VPN roda num proot só dele, aberto fora de qualquer outro:
 
 - **ao abrir um terminal**, por um bloco no início do `~/.profile`, antes do bloco do nixinstall. Se o supervisor já estiver no ar, nada muda;
-- **fora dos terminais** (notebooks, scripts), por `~/.local/bin/sambbi-vpn iniciar`. Esse comando aceita os outros subcomandos também, como `~/.local/bin/sambbi-vpn status`.
+- **fora dos terminais** (notebooks, scripts), por `~/.local/bin/sambbi iniciar`. Esse comando aceita os outros subcomandos também, como `~/.local/bin/sambbi status`.
 
 Fora dos terminais, o `PATH` não tem o perfil da VPN. Por isso o rclone e o vpn-teste também ganham um comando em `~/.local/bin`: `~/.local/bin/rclone lsd nas:` e `~/.local/bin/vpn-teste`. Se um desses arquivos já existir e não for do instalador, ele fica como está, e o instalador avisa.
 
 Encerrar um terminal não derruba a VPN.
 
-Sem um supervisor no ar, `sambbi-vpn iniciar` num terminal sobe o daemon dentro do proot desse terminal e avisa. O daemon cai junto com o terminal, a menos que outro terminal seja aberto antes: o supervisor que ele sobe assume o daemon. Isso só acontece quando a VPN é instalada num terminal que já abriu dentro do proot.
+Sem um supervisor no ar, `sambbi iniciar` num terminal sobe o daemon dentro do proot desse terminal e avisa. O daemon cai junto com o terminal, a menos que outro terminal seja aberto antes: o supervisor que ele sobe assume o daemon. Isso só acontece quando a VPN é instalada num terminal que já abriu dentro do proot.
 
 ## Cuidados
 
@@ -122,11 +130,11 @@ Valem para o instalador e para os comandos:
 1. Pare o daemon e desligue o serviço:
    - root: `systemctl disable --now sambbi-vpn && rm /etc/systemd/system/sambbi-vpn.service`. No NixOS, tire o módulo do `configuration.nix` e rode `nixos-rebuild switch`;
    - serviço do usuário: `systemctl --user disable --now sambbi-vpn && rm ~/.config/systemd/user/sambbi-vpn.service`;
-   - supervisor: `sambbi-vpn parar`. O supervisor sai sozinho quando o perfil é apagado (passo 2).
+   - supervisor: `sambbi parar`. O supervisor sai sozinho quando o perfil é apagado (passo 2).
 2. Apague o perfil: `rm /nix/var/nix/profiles/sambbi-vpn*` (root) ou `rm ~/.local/state/nix/profiles/sambbi-vpn*`.
    - Com root, apague também os links de `/usr/local/bin`.
    - Sem root, apague o bloco `sambbi-vpn` do `~/.profile` (ou do `~/.bash_profile`, se ele existir).
-   - Com o proot, apague também `~/.local/bin/sambbi-vpn`, e o `~/.local/bin/rclone` e o `~/.local/bin/vpn-teste` que o instalador gravou.
+   - Com o proot, apague também `~/.local/bin/sambbi` e o link `~/.local/bin/sambbi-vpn`, e o `~/.local/bin/rclone` e o `~/.local/bin/vpn-teste` que o instalador gravou.
    - Se o instalador trocou o `ProxyCommand` do `~/.ssh/config`, ajuste a linha ou volte o arquivo anterior, `~/.ssh/config.antes-sambbi-vpn`.
 3. Para sair da VPN, apague a pasta de estado e peça ao admin que remova o nó na VM (`headscale nodes delete`).
 

@@ -6,9 +6,10 @@
 #
 # Pode rodar de novo: o que já está feito fica como está. Os passos:
 # 1. O Nix, pelo nixinstall (github.com/EvandroCT/nixinstall).
-# 2. O pacote deste flake, num perfil próprio do Nix: sambbi-vpn, sambbi-vpnd,
-#    vpn-teste e rclone. Sem root, a linha ProxyCommand da receita manual
-#    antiga, no ~/.ssh/config, passa a usar o sambbi-vpn.
+# 2. O pacote deste flake, num perfil próprio do Nix: sambbi (também pelo
+#    nome anterior, sambbi-vpn), sambbi-vpnd, vpn-teste e rclone. Sem root, a
+#    linha ProxyCommand da receita manual antiga, no ~/.ssh/config, passa a
+#    usar o sambbi.
 # 3. O daemon da VPN (tailscaled), como serviço sempre que der:
 #    - root com systemd: serviço do sistema, com a rede do kernel. No NixOS, o
 #      serviço vem do módulo deste flake (nixosModules.default), no
@@ -16,7 +17,7 @@
 #    - sem root, com o systemd do usuário: serviço do usuário. Ele sobe no boot
 #      se o linger for aceito; senão, no login;
 #    - sem systemd (pod, contêiner): um supervisor faz o papel do serviço,
-#      até o próximo reinício. Depois dele, a VPN sobe com sambbi-vpn iniciar;
+#      até o próximo reinício. Depois dele, a VPN sobe com sambbi iniciar;
 #      com o Nix pelo proot, sobe sozinha ao abrir um terminal
 # 4. O cadastro: com a chave de cadastro, se houver; senão, com um pedido que o
 #    admin aprova na VM.
@@ -120,11 +121,11 @@ else
   PERFIL=${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/sambbi-vpn
 fi
 B=$PERFIL/bin
-# Com o Nix pelo proot, o comando da VPN passa pelo ~/.local/bin/sambbi-vpn (passo 2)
+# Com o Nix pelo proot, o comando da VPN passa pelo ~/.local/bin/sambbi (passo 2)
 if [ "${#PFX[@]}" -gt 0 ]; then
-  vpn() { "$HOME/.local/bin/sambbi-vpn" "$@"; }
+  vpn() { "$HOME/.local/bin/sambbi" "$@"; }
 else
-  vpn() { "$B/sambbi-vpn" "$@"; }
+  vpn() { "$B/sambbi" "$@"; }
 fi
 rclone_() { ${PFX[@]+"${PFX[@]}"} "$B/rclone" "$@"; }
 vivo() { vpn status --json >/dev/null 2>&1; }
@@ -187,7 +188,9 @@ nix_ build --refresh --no-link --profile "$PERFIL" "$FLAKE"
 depois=$(versao)
 if [ "$eu" = 0 ]; then
   mkdir -p /usr/local/bin
-  for c in sambbi-vpn vpn-teste rclone; do
+  # Um link antigo, /usr/local/bin/sambbi-vpn, continua valendo: o pacote também
+  # tem o comando com o nome anterior
+  for c in sambbi vpn-teste rclone; do
     l=/usr/local/bin/$c
     if [ -L "$l" ] && [ "$(readlink "$l")" = "$B/$c" ]; then continue; fi
     if [ -e "$l" ] || [ -L "$l" ]; then
@@ -213,17 +216,17 @@ elif [ "${#PFX[@]}" -gt 0 ]; then
   # fora de qualquer outro proot por este comando: ao abrir um terminal, pelo
   # bloco abaixo, e em "iniciar" fora dos terminais (notebooks, scripts).
   mkdir -p "$HOME/.local/bin"
-  cat >"$HOME/.local/bin/sambbi-vpn" <<EOF
+  cat >"$HOME/.local/bin/sambbi" <<EOF
 #!/bin/sh
-# sambbi-vpn para o Nix pelo proot, gravado por instalar-vpn.sh
+# sambbi para o Nix pelo proot, gravado por instalar-vpn.sh
 # (github.com/EvandroCT/sambbi-vpn). Uma nova instalação o reescreve.
 #
 # Fora do proot, "iniciar" e "--supervisor" sobem o supervisor da VPN num proot
 # só dele, que não cai com nenhum terminal; ele sai na hora se já houver outro.
 # O caminho do perfil vai também como argumento, porque pelo proot o \$0 do
-# script chega resolvido até o store. O resto vai para o sambbi-vpn do perfil,
+# script chega resolvido até o store. O resto vai para o sambbi do perfil,
 # pelo nixp.
-p='$B/sambbi-vpn'
+p='$B/sambbi'
 n="\$HOME/.local/bin/nixp"
 if [ -z "\${NIX_PROOT:-}" ]; then
   case \${1:-} in
@@ -238,7 +241,10 @@ if [ -z "\${NIX_PROOT:-}" ]; then
 fi
 exec "\$n" "\$p" "\$@"
 EOF
-  chmod 755 "$HOME/.local/bin/sambbi-vpn"
+  chmod 755 "$HOME/.local/bin/sambbi"
+  # O nome anterior, que o bloco do ~/.profile e o ProxyCommand do SSH das
+  # instalações antigas chamam
+  ln -sfn sambbi "$HOME/.local/bin/sambbi-vpn"
   # Fora dos terminais (notebooks, scripts), o PATH não tem o perfil da VPN, e o
   # nixp só põe nele o ~/.nix-profile/bin: o rclone e o vpn-teste também ganham
   # um comando aqui. Um arquivo de outra origem fica como está.
@@ -265,7 +271,7 @@ EOF
 # Fora do proot, ao abrir um terminal, sobe o supervisor da VPN, num proot só
 # dele (se ele já estiver no ar, nada muda). Dentro do proot, os comandos no PATH.
 if [ -z "\${NIX_PROOT:-}" ]; then
-    if [ -x "\$HOME/.local/bin/sambbi-vpn" ]; then "\$HOME/.local/bin/sambbi-vpn" --supervisor; fi
+    if [ -x "\$HOME/.local/bin/sambbi" ]; then "\$HOME/.local/bin/sambbi" --supervisor; fi
 else
     case ":\$PATH:" in *":$B:"*) ;; *) PATH="$B:\$PATH" ;; esac
 fi
@@ -291,7 +297,7 @@ EOF
 fi
 # Com root, o ~/.ssh/config fica como está: com sudo, o HOME pode ser o de outro usuário
 if [ "$eu" != 0 ]; then
-  if [ "${#PFX[@]}" -gt 0 ]; then cmd=$HOME/.local/bin/sambbi-vpn; else cmd=$B/sambbi-vpn; fi
+  if [ "${#PFX[@]}" -gt 0 ]; then cmd=$HOME/.local/bin/sambbi; else cmd=$B/sambbi; fi
   trocar_proxycommand "$HOME/.ssh/config" "$cmd"
 fi
 
@@ -375,11 +381,11 @@ fi
 # Trocar o daemon no ar derruba a VPN por alguns segundos, e com ela uma sessão
 # SSH que passe por ela: a troca fica a cargo de quem roda o instalador.
 if [ "$fora" = 1 ]; then
-  diz "aviso: já há um daemon da VPN no ar, iniciado fora do serviço. O serviço fica ligado para o próximo boot; para passar a ele agora (a VPN cai por alguns segundos): sambbi-vpn reiniciar"
+  diz "aviso: já há um daemon da VPN no ar, iniciado fora do serviço. O serviço fica ligado para o próximo boot; para passar a ele agora (a VPN cai por alguns segundos): sambbi reiniciar"
 else
   vpn iniciar
   if [ "$antigo" = 1 ]; then
-    diz "aviso: o daemon no ar segue na versão anterior do pacote. Para trocar agora (a VPN cai por alguns segundos): sambbi-vpn reiniciar"
+    diz "aviso: o daemon no ar segue na versão anterior do pacote. Para trocar agora (a VPN cai por alguns segundos): sambbi reiniciar"
   fi
 fi
 
@@ -460,11 +466,11 @@ case $modo in
     if [ "${#PFX[@]}" -gt 0 ]; then
       diz "pronto: a VPN fica no ar sob um supervisor, num proot só dele, que não cai com os terminais. Depois de um reinício, ela sobe ao abrir um terminal"
     else
-      diz "pronto: a VPN fica no ar sob um supervisor até o próximo reinício. Depois dele, suba de novo com: sambbi-vpn iniciar"
+      diz "pronto: a VPN fica no ar sob um supervisor até o próximo reinício. Depois dele, suba de novo com: sambbi iniciar"
     fi
     ;;
 esac
-diz "num terminal novo: sambbi-vpn status, sambbi-vpn ping $NAS, vpn-teste, rclone lsd nas:"
+diz "num terminal novo: sambbi status, sambbi ping $NAS, vpn-teste, rclone lsd nas:"
 if [ "${#PFX[@]}" -gt 0 ]; then
-  diz "fora dos terminais (notebooks, scripts): ~/.local/bin/sambbi-vpn COMANDO, ~/.local/bin/vpn-teste e ~/.local/bin/rclone"
+  diz "fora dos terminais (notebooks, scripts): ~/.local/bin/sambbi COMANDO, ~/.local/bin/vpn-teste e ~/.local/bin/rclone"
 fi

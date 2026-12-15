@@ -1,5 +1,5 @@
 # Daemon da VPN (tailscaled). O mesmo comando serve ao serviço do systemd e ao
-# supervisor (sambbi-vpn supervisionar); argumentos extras vão para o tailscaled.
+# supervisor (sambbi supervisionar); argumentos extras vão para o tailscaled.
 #
 # Com root, /dev/net/tun e CAP_NET_ADMIN, a VPN usa a rede do kernel (interface
 # sambbi0), e todos os programas da máquina a alcançam. Senão, ela roda no

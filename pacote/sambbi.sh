@@ -1,9 +1,12 @@
 # Comando da VPN sambbi: sobe e para o daemon, cadastra a máquina e passa os
-# outros comandos ao tailscale, com o socket certo.
+# outros comandos ao tailscale, com o socket certo. O pacote também o instala
+# como sambbi-vpn, o nome anterior, que os supervisores no ar, o ~/.profile e
+# o ProxyCommand do SSH das instalações antigas ainda chamam.
 uso() {
   cat <<'EOF'
-uso: sambbi-vpn COMANDO
+uso: sambbi COMANDO
 
+Daemon e cadastro:
   iniciar   sobe o daemon: pelo serviço do systemd, se houver; senão, pelo
             supervisor, que o mantém no ar e o reinicia se ele cair
   parar     para o daemon. Sem systemd, ele fica parado até o próximo iniciar
@@ -14,7 +17,20 @@ uso: sambbi-vpn COMANDO
   entrar [--nome NOME] [--chave ARQUIVO]
             cadastra esta máquina: com a chave de cadastro ou, sem ela, com
             um pedido que o admin aprova na VM
-  outros    vão para o tailscale: status, ip, ping 100.64.0.1, netcheck, nc...
+
+Consultas, pelo tailscale desta VPN:
+  status    os nós da VPN. Na última coluna: "-" (sem tráfego agora),
+            "active; direct ..." (direto), "active; relay ..." (pela VM) ou
+            "offline". Avisos de problema aparecem no fim
+  ip        o endereço desta máquina na VPN (ip -4: só o IPv4)
+  ping NÓ   testa um nó, pelo nome ou pelo IP, e mostra se o caminho é direto
+            ou pela VM. O NAS: ping 100.64.0.1
+  netcheck  a rede local: UDP, IPv4 público e latência até o retransmissor
+  nc HOST PORTA
+            conexão TCP pela VPN, para o ProxyCommand do SSH
+
+Os outros comandos do tailscale também valem. A ajuda de cada um:
+sambbi COMANDO --help. O nome anterior, sambbi-vpn, continua valendo.
 EOF
 }
 
@@ -60,12 +76,12 @@ ctl() { if [ "$(id -u)" = 0 ]; then systemctl "$@"; else systemctl --user "$@"; 
 journal() { echo "journalctl $([ "$(id -u)" = 0 ] || echo '--user ')-u sambbi-vpn"; }
 
 # Sem systemd, o supervisor faz o papel do serviço: roda o daemon e o sobe de
-# novo se ele cair. O aviso PARADO (sambbi-vpn parar) o segura até o próximo
+# novo se ele cair. O aviso PARADO (sambbi parar) o segura até o próximo
 # iniciar; um supervisor novo, depois de um reinício, o apaga.
 #
 # Com o Nix pelo proot, um processo aberto dentro do proot de um terminal morre
 # com o terminal. Lá o supervisor precisa de um proot só dele, aberto fora de
-# qualquer outro: quem o abre é o ~/.local/bin/sambbi-vpn (ver instalar-vpn.sh).
+# qualquer outro: quem o abre é o ~/.local/bin/sambbi (ver instalar-vpn.sh).
 LOG=$SAMBBI_VPN_ESTADO/tailscaled.log
 PARADO=$SAMBBI_VPN_ESTADO/parado
 TRAVA=$SAMBBI_VPN_ESTADO/supervisor.lock
@@ -92,7 +108,7 @@ daemon_atual() {
 
 supervisionar() {
   # O caminho do comando no perfil, quando vem como argumento: pelo proot, o $0
-  # chega resolvido até o store (ver o ~/.local/bin/sambbi-vpn, em instalar-vpn.sh)
+  # chega resolvido até o store (ver o ~/.local/bin/sambbi, em instalar-vpn.sh)
   if [ -n "${1:-}" ]; then self=$1; fi
   # Com o serviço do systemd ou com o daemon do sistema, não há o que supervisionar
   if servico || [ "$SAMBBI_VPN_SOCKET" != "$SOCKET_PROPRIO" ]; then return 0; fi
@@ -142,7 +158,7 @@ vigiar_log() {
 iniciar() {
   if servico; then
     if vivo && ! ctl is-active --quiet sambbi-vpn; then
-      echo "o daemon da VPN já está no ar, fora do serviço do systemd. Para passar ao serviço (a VPN cai por alguns segundos): sambbi-vpn reiniciar"
+      echo "o daemon da VPN já está no ar, fora do serviço do systemd. Para passar ao serviço (a VPN cai por alguns segundos): sambbi reiniciar"
       return 0
     fi
     ctl start sambbi-vpn
@@ -168,14 +184,14 @@ iniciar() {
   elif [ -z "${NIX_PROOT:-}" ]; then
     setsid nohup "$self" supervisionar >/dev/null 2>&1 </dev/null &
   elif [ -n "${SAMBBI_VPN_SUPERVISOR_FORA:-}" ]; then
-    # O ~/.local/bin/sambbi-vpn acabou de abrir o supervisor, fora do proot
+    # O ~/.local/bin/sambbi acabou de abrir o supervisor, fora do proot
     if ! ate 10 supervisor_no_ar; then
       echo "erro: o supervisor da VPN não subiu; veja $LOG" >&2
       return 1
     fi
   elif [ "$(cat "/proc/$PPID/comm" 2>/dev/null || true)" = proot ]; then
     # Chamado pelo nixp, de fora: o proot dele esperaria o daemon terminar
-    echo "erro: pelo nixp, este comando não voltaria. Fora dos terminais, use: ~/.local/bin/sambbi-vpn iniciar" >&2
+    echo "erro: pelo nixp, este comando não voltaria. Fora dos terminais, use: ~/.local/bin/sambbi iniciar" >&2
     return 1
   else
     setsid nohup "$(daemon_atual)" >"$LOG" 2>&1 </dev/null &
@@ -298,6 +314,6 @@ case ${1:-} in
   reiniciar) reiniciar ;;
   entrar) shift; entrar "$@" ;;
   supervisionar) shift; supervisionar "$@" ;;
-  '' | -h | --help | ajuda) uso ;;
+  '' | -h | --help | help | ajuda) uso ;;
   *) exec tailscale --socket="$SAMBBI_VPN_SOCKET" "$@" ;;
 esac

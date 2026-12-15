@@ -6,9 +6,9 @@
 #
 # É a mesma unidade que o instalador cria nas outras distribuições, com a rede do
 # kernel (interface sambbi0). O pacote vem do perfil do instalador, que o
-# atualiza; o cadastro também é com o instalador ou com "sudo sambbi-vpn entrar".
-# Com o serviço declarado, "sudo sambbi-vpn iniciar|parar|reiniciar" usa o
-# systemctl. Sem sudo, o sambbi-vpn só consulta: um "iniciar" sem sudo subiria
+# atualiza; o cadastro também é com o instalador ou com "sudo sambbi entrar".
+# Com o serviço declarado, "sudo sambbi iniciar|parar|reiniciar" usa o
+# systemctl. Sem sudo, o sambbi só consulta: um "iniciar" sem sudo subiria
 # outro daemon, sem root.
 { config, lib, pkgs, ... }:
 
@@ -63,7 +63,7 @@ in
       };
     };
 
-    # sambbi-vpn, vpn-teste e rclone no PATH de todos
+    # sambbi (e o nome anterior, sambbi-vpn), vpn-teste e rclone no PATH de todos
     environment.profiles = [ cfg.perfil ];
 
     networking.networkmanager.unmanaged = [ "sambbi0" ];
