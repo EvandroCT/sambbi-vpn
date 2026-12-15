@@ -19,7 +19,9 @@ Daemon e cadastro:
             um pedido que o admin aprova na VM
 
 Consultas, pelo tailscale desta VPN:
-  status    os nós da VPN. Na última coluna: "-" (sem tráfego agora),
+  nos       os nós da VPN: nome, IP, online ou offline e o caminho até cada
+            um (direto, pela VM ou "sem tráfego", quando ainda não se sabe)
+  status    a tabela do tailscale. Na última coluna: "-" (sem tráfego agora),
             "active; direct ..." (direto), "active; relay ..." (pela VM) ou
             "offline". Avisos de problema aparecem no fim
   ip        o endereço desta máquina na VPN (ip -4: só o IPv4)
@@ -308,10 +310,36 @@ entrar() {
   echo "na VPN como $nome: $(t ip -4 2>/dev/null || true)"
 }
 
+# Uma linha por nó, com o estado escrito por extenso. O caminho só se sabe
+# quando há tráfego: um nó parado aparece como "sem tráfego"; o ping o mede.
+nos() {
+  local json
+  if ! json=$(t status --json 2>/dev/null); then
+    echo "erro: o daemon da VPN não responde; suba-o com: sambbi iniciar" >&2
+    return 1
+  fi
+  printf '%s\n' "$json" | jq -r '
+    def quando: if (. // "" | startswith("0001")) or . == null or . == "" then "?"
+      else (sub("\\.[0-9]+";"") | fromdate | strflocaltime("%d/%m %H:%M")) end;
+    def linha(eu): [.HostName, (.TailscaleIPs[0] // "-"),
+      (if eu then "online" elif .Online then "online" else "offline" end),
+      (if eu then "esta máquina"
+       elif (.Online | not) then "visto em " + (.LastSeen | quando)
+       elif (.CurAddr // "") != "" then "direto, " + .CurAddr
+       elif .Active then "pela VM (" + .Relay + ")"
+       else "sem tráfego" end)];
+    (["NOME","IP","ESTADO","CAMINHO"]), (.Self | linha(true)),
+    ([.Peer[]?] | sort_by(.TailscaleIPs[0] | split(".") | map(tonumber? // 0))[] | linha(false))
+    | @tsv' | while IFS=$'\t' read -r n i e c; do
+    printf '%-18s %-12s %-8s %s\n' "$n" "$i" "$e" "$c"
+  done
+}
+
 case ${1:-} in
   iniciar) iniciar ;;
   parar) parar ;;
   reiniciar) reiniciar ;;
+  nos | nós) nos ;;
   entrar) shift; entrar "$@" ;;
   supervisionar) shift; supervisionar "$@" ;;
   '' | -h | --help | help | ajuda) uso ;;

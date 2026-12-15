@@ -123,6 +123,7 @@
               ${p}/bin/sambbi help | grep -q '^uso: sambbi COMANDO'
               ${p}/bin/sambbi-vpn --help | grep -q '^uso: sambbi COMANDO'
               ${p}/bin/sambbi | grep -q '^  status '
+              ${p}/bin/sambbi | grep -q '^  nos '
               touch $out
             '';
         }

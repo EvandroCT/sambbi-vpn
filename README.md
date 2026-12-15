@@ -54,7 +54,8 @@ O comando da VPN é o `sambbi`. Até 2026-12, ele se chamava `sambbi-vpn`, e ess
 | `sambbi parar` | Para o daemon. Sem systemd, ele fica parado até o próximo `iniciar` ou até um reinício |
 | `sambbi reiniciar` | Troca o daemon no ar pelo da versão instalada agora. Quem o sobe de novo é o systemd ou o supervisor: se o comando cair no meio, como numa sessão SSH pela própria VPN, a VPN volta assim mesmo. Prefira-o a `parar` seguido de `iniciar` |
 | `sambbi entrar [--nome NOME] [--chave ARQUIVO]` | Cadastra a máquina |
-| `sambbi status` | Os nós da VPN. Na última coluna: `-` (sem tráfego agora), `active; direct …` (direto), `active; relay …` (pela VM) ou `offline`. Avisos de problema aparecem no fim |
+| `sambbi nos` | Os nós da VPN, um por linha: nome, IP, `online` ou `offline` (com a hora em que foi visto por último) e o caminho: `direto, IP:porta`, `pela VM` ou `sem tráfego`, quando ainda não se sabe. `sambbi ping NÓ` mede o caminho |
+| `sambbi status` | A tabela do tailscale. Na última coluna: `-` (sem tráfego agora), `active; direct …` (direto), `active; relay …` (pela VM) ou `offline`. Avisos de problema aparecem no fim |
 | `sambbi ip -4` | O endereço desta máquina na VPN |
 | `sambbi ping NÓ` | Testa um nó, pelo nome ou pelo IP, e mostra se o caminho é direto ou pela VM. O NAS: `sambbi ping 100.64.0.1` |
 | `sambbi netcheck` | A rede local: UDP, IPv4 público e latência até o retransmissor |
