@@ -321,8 +321,17 @@ nos() {
     return 1
   fi
   printf '%s\n' "$json" | jq -r '
-    def quando: if (. // "" | startswith("0001")) or . == null or . == "" then "?"
-      else (sub("\\.[0-9]+";"") | fromdate | strflocaltime("%d/%m %H:%M")) end;
+    # A hora vem em UTC (Z) ou com o fuso (-03:00), conforme a máquina. Uma
+    # data que não se entende vira "?", sem derrubar a tabela.
+    def quando: try (
+        sub("\\.[0-9]+"; "") as $s
+        | ($s[19:]) as $z
+        | (if $z == "Z" then 0
+           else ($z[1:3] | tonumber) * 3600 + ($z[4:6] | tonumber) * 60
+             | if $z[0:1] == "-" then -. else . end end) as $fuso
+        | if $s | startswith("0001") then "?"
+          else ($s[0:19] + "Z" | fromdate) - $fuso | strflocaltime("%d/%m %H:%M") end
+      ) catch "?";
     def nome: (.DNSName // "" | split(".")[0]) as $d | if $d != "" then $d else .HostName end;
     def linha(eu): [nome, (.TailscaleIPs[0] // "-"),
       (if eu then "online" elif .Online then "online" else "offline" end),
