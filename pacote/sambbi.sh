@@ -310,8 +310,10 @@ entrar() {
   echo "na VPN como $nome: $(t ip -4 2>/dev/null || true)"
 }
 
-# Uma linha por nó, com o estado escrito por extenso. O caminho só se sabe
-# quando há tráfego: um nó parado aparece como "sem tráfego"; o ping o mede.
+# Uma linha por nó, com o estado escrito por extenso. O nome é o da VPN, o do
+# MagicDNS, que o Headscale pode ter trocado, e não o que o cliente informa. O
+# caminho só se sabe quando há tráfego: um nó parado aparece como "sem
+# tráfego"; o ping o mede.
 nos() {
   local json
   if ! json=$(t status --json 2>/dev/null); then
@@ -321,7 +323,8 @@ nos() {
   printf '%s\n' "$json" | jq -r '
     def quando: if (. // "" | startswith("0001")) or . == null or . == "" then "?"
       else (sub("\\.[0-9]+";"") | fromdate | strflocaltime("%d/%m %H:%M")) end;
-    def linha(eu): [.HostName, (.TailscaleIPs[0] // "-"),
+    def nome: (.DNSName // "" | split(".")[0]) as $d | if $d != "" then $d else .HostName end;
+    def linha(eu): [nome, (.TailscaleIPs[0] // "-"),
       (if eu then "online" elif .Online then "online" else "offline" end),
       (if eu then "esta máquina"
        elif (.Online | not) then "visto em " + (.LastSeen | quando)
